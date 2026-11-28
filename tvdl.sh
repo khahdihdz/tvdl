@@ -17,7 +17,7 @@ set -Eeuo pipefail
 # ---------------------------------------------------------------------------
 
 APP_NAME="TVDL"
-APP_VERSION="1.3.6"
+APP_VERSION="1.3.7"
 APP_AUTHOR="Khahdihdz"
 APP_URL="https://khahdihdz.github.io"
 
@@ -189,6 +189,12 @@ handle_error() {
         echo "    không phải lỗi URL hay cookie."
         echo "  - Cập nhật TVDL (menu 8 / --update) để lấy bản đã cắt ngắn"
         echo "    tiêu đề, rồi tải lại video này."
+    elif echo "$detail" | grep -qiE "Errno 103|connection abort|Unable to download webpage"; then
+        echo "  - Kết nối bị ngắt khi tải trang (Errno 103), thường do mạng chập chờn,"
+        echo "    VPN/proxy, hoặc máy chủ đóng kết nối."
+        echo "  - Thử lại 2-3 lần, tắt VPN, đổi WiFi/4G, rồi cập nhật yt-dlp (menu 8)."
+        echo "  - Kiểm tra link mở được bằng trình duyệt chưa, nếu là link riêng tư"
+        echo "    thì nạp cookie ở menu 10 rồi thử lại."
     else
         echo "  - Kiểm tra URL"
         echo "  - Kiểm tra kết nối Internet"
@@ -1208,7 +1214,7 @@ get_video_info() {
     echo "Nền tảng: $platform"
     echo "Đang lấy thông tin..."
 
-    if ! info=$("${YTDLP_CMD[@]}" "${COOKIE_ARGS[@]}" --no-warnings --print '%(title)s|||%(uploader)s|||%(duration_string)s|||%(resolution)s' "$url" 2>"$TMP_DIR/tvdl_err.log"); then
+    if ! info=$("${YTDLP_CMD[@]}" "${COOKIE_ARGS[@]}" --no-warnings --retries 3 --socket-timeout 30 --force-ipv4 --print '%(title)s|||%(uploader)s|||%(duration_string)s|||%(resolution)s' "$url" 2>"$TMP_DIR/tvdl_err.log"); then
         handle_error "Không lấy được thông tin video." "$(cat "$TMP_DIR/tvdl_err.log" 2>/dev/null)"
         return 1
     fi
