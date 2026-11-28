@@ -17,7 +17,7 @@ set -Eeuo pipefail
 # ---------------------------------------------------------------------------
 
 APP_NAME="TVDL"
-APP_VERSION="1.3.5"
+APP_VERSION="1.3.6"
 APP_AUTHOR="Khahdihdz"
 APP_URL="https://khahdihdz.github.io"
 
@@ -184,6 +184,11 @@ handle_error() {
         echo "    dạng xiaohongshu.com/explore/... hoặc /discovery/item/... (kèm xsec_token)."
         echo "  - TVDL đã tự xử lý link chia sẻ dạng /login?redirectPath=...;"
         echo "    nếu vẫn lỗi, nạp cookie Xiaohongshu qua menu 10 rồi thử lại."
+    elif echo "$detail" | grep -qiE "file name too long|Errno 36|filename too long"; then
+        echo "  - Tên file quá dài (giới hạn 255 byte của Android/ext4),"
+        echo "    không phải lỗi URL hay cookie."
+        echo "  - Cập nhật TVDL (menu 8 / --update) để lấy bản đã cắt ngắn"
+        echo "    tiêu đề, rồi tải lại video này."
     else
         echo "  - Kiểm tra URL"
         echo "  - Kiểm tra kết nối Internet"
@@ -1517,6 +1522,7 @@ xhs_download_entry() {
 
     mkdir -p "$DOWNLOAD_DIR"
     name="$(xhs_safe_name "${XHS_TITLE:-xiaohongshu}")"
+    name="${name:0:80}"
     log_info "Luồng video: ${h}p (${codec:-?})"
 
     if [[ "$mode" == "audio" ]]; then
@@ -1736,7 +1742,7 @@ download_video() {
     # %(playlist_index&...)s only adds a suffix when the URL is an album/carousel
     # (multiple photos/videos in one post) so items don't overwrite each other;
     # a normal single video/photo keeps a plain filename.
-    local outtmpl="$DOWNLOAD_DIR/%(title)s%(playlist_index&_{}|)s.%(ext)s"
+    local outtmpl="$DOWNLOAD_DIR/%(title).100B [%(id)s]%(playlist_index&_{}|)s.%(ext)s"
 
     echo ""
     echo "Downloading..."
@@ -1860,7 +1866,7 @@ download_playlist() {
     fi
 
     mkdir -p "$DOWNLOAD_DIR"
-    local outtmpl="$DOWNLOAD_DIR/%(playlist_index)03d - %(title)s.%(ext)s"
+    local outtmpl="$DOWNLOAD_DIR/%(playlist_index)03d - %(title).80B [%(id)s].%(ext)s"
     local log_file="$TMP_DIR/tvdl_playlist.log"
 
     set +e
@@ -1942,7 +1948,7 @@ download_audio_with_url() {
     fi
 
     mkdir -p "$DOWNLOAD_DIR"
-    local outtmpl="$DOWNLOAD_DIR/%(title)s%(playlist_index&_{}|)s.%(ext)s"
+    local outtmpl="$DOWNLOAD_DIR/%(title).100B [%(id)s]%(playlist_index&_{}|)s.%(ext)s"
     local log_file="$TMP_DIR/tvdl_audio.log"
     local start_marker="$TMP_DIR/.dl_marker_$$"
     touch "$start_marker"
