@@ -17,7 +17,7 @@ set -Eeuo pipefail
 # ---------------------------------------------------------------------------
 
 APP_NAME="TVDL"
-APP_VERSION="1.3.8"
+APP_VERSION="1.3.9"
 APP_AUTHOR="Khahdihdz"
 APP_URL="https://khahdihdz.github.io"
 
@@ -1758,6 +1758,8 @@ download_video() {
     # shared storage) or by yt-dlp's exit code alone.
     local before_list="$TMP_DIR/.dl_before_$$"
     local after_list="$TMP_DIR/.dl_after_$$"
+    local start_marker="$TMP_DIR/.dl_marker_$$"
+    touch "$start_marker"
     find "$DOWNLOAD_DIR" -maxdepth 1 -type f -print0 2>/dev/null | sort -z > "$before_list"
     set +e
     "${YTDLP_CMD[@]}" "${COOKIE_ARGS[@]}" -f "$fmt" --merge-output-format mp4 -c --no-warnings --restrict-filenames -o "$outtmpl" "$url" 2>&1 | tee "$log_file"
@@ -1784,10 +1786,14 @@ download_video() {
     fi
 
     # Collect every file this run produced (an album/carousel yields more than one).
-    # Compare against the pre-download snapshot instead of file mtimes, and
-    # ignore temp files (.part/.temp) so a half-downloaded file cannot
-    # count as success.
+    # Union of two signals, so neither alone has to be perfect:
+    #  - files that appear vs the pre-download snapshot (works even if
+    #    mtimes are unreliable on shared storage), and
+    #  - files newer than the start marker (catches a re-download that
+    #    overwrites a file with the same name, which the snapshot cannot see).
+    # Temp files (.part/.temp) never count as success.
     local new_files=()
+    declare -A _seen_new=()
     find "$DOWNLOAD_DIR" -maxdepth 1 -type f -print0 2>/dev/null | sort -z > "$after_list"
     declare -A _seen_before=()
     while IFS= read -r -d '' f; do
@@ -1798,9 +1804,19 @@ download_video() {
         case "$f" in
             *.part|*.temp|*.ytdl|*.tmp) continue ;;
         esac
+        [[ -n "${_seen_new["$f"]+x}" ]] && continue
+        _seen_new["$f"]=1
         new_files+=("$f")
     done < "$after_list"
-    rm -f "$before_list" "$after_list"
+    while IFS= read -r -d '' f; do
+        case "$f" in
+            *.part|*.temp|*.ytdl|*.tmp) continue ;;
+        esac
+        [[ -n "${_seen_new["$f"]+x}" ]] && continue
+        _seen_new["$f"]=1
+        new_files+=("$f")
+    done < <(find "$DOWNLOAD_DIR" -maxdepth 1 -type f -newer "$start_marker" -print0 2>/dev/null)
+    rm -f "$before_list" "$after_list" "$start_marker"
 
     if [[ ${#new_files[@]} -gt 0 ]]; then
         [[ $rc -ne 0 ]] && log_warn "yt-dlp trả mã $rc nhưng file đã xuất hiện, tính là thành công."
